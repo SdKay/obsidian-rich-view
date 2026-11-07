@@ -1,7 +1,7 @@
 import { Graph, ModelXmlSerializer, InternalEvent, type ShapeValue, type Cell } from '@maxgraph/core';
 import { registerBuiltinShapes } from './builtinShapes';
 import type { BoundingBox, DrawingRenderer, ShapeHit } from './drawingRenderer';
-import { screenRectToGraph, unionBounds, type Rect } from './unionBounds';
+import { contentGraphBounds, type Rect } from './unionBounds';
 
 /** draw.io draws a label at 12px when a cell sets no `fontSize`. */
 const DRAWIO_DEFAULT_FONT_SIZE = 12;
@@ -137,22 +137,22 @@ export class GraphRenderer implements DrawingRenderer {
 	private contentBounds(loaded: BoundingBox): BoundingBox {
 		const view = this.graph.getView();
 		const container = this.graph.container;
-		const rects: Rect[] = [];
+		const shapeBoxes: Rect[] = [];
 		for (const state of view.getStates().values()) {
 			const box = state.shape?.boundingBox;
-			if (box) rects.push({ x: box.x, y: box.y, width: box.width, height: box.height });
+			if (box) shapeBoxes.push({ x: box.x, y: box.y, width: box.width, height: box.height });
 		}
-		const origin = container.getBoundingClientRect();
-		const transform = { originX: origin.left, originY: origin.top, scale: view.scale, translateX: view.translate.x, translateY: view.translate.y };
+		const labelRects: Rect[] = [];
 		for (const label of Array.from(container.querySelectorAll<HTMLElement>('foreignObject div, text'))) {
 			if (label.children.length > 0 && label.tagName.toLowerCase() === 'div') continue;
 			if ((label.textContent ?? '').trim() === '') continue;
 			const r = label.getBoundingClientRect();
 			if (r.width <= 0 || r.height <= 0) continue;
-			rects.push(screenRectToGraph({ x: r.left, y: r.top, width: r.width, height: r.height }, transform));
+			labelRects.push({ x: r.left, y: r.top, width: r.width, height: r.height });
 		}
-		const union = unionBounds(rects);
-		return union ?? loaded;
+		const origin = container.getBoundingClientRect();
+		const transform = { originX: origin.left, originY: origin.top, scale: view.scale, translateX: view.translate.x, translateY: view.translate.y };
+		return contentGraphBounds(shapeBoxes, labelRects, transform) ?? loaded;
 	}
 
 	/**

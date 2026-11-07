@@ -32,3 +32,18 @@ export function screenRectToGraph(r: Rect, view: ViewTransform): Rect {
 		height: r.height / s,
 	};
 }
+
+/**
+ * The area a drawing covers, in diagram coordinates, from what was measured. Shape boxes (maxGraph's `boundingBox`)
+ * are in the container's own pixels, already zoomed and panned; labels are measured on the page, so the container's
+ * place on it is taken off first. Both are brought back to diagram coordinates before they are joined: joined as
+ * they are, the result is only right while the view happens to be unzoomed and unpanned, and a drawing that is
+ * fitted a second time measures several times its real size.
+ */
+export function contentGraphBounds(shapeBoxes: readonly Rect[], labelRects: readonly Rect[], view: ViewTransform): Rect | null {
+	const inContainer: ViewTransform = { ...view, originX: 0, originY: 0 };
+	return unionBounds([
+		...shapeBoxes.map(r => screenRectToGraph(r, inContainer)),
+		...labelRects.map(r => screenRectToGraph(r, view)),
+	]);
+}
