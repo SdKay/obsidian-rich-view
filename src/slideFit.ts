@@ -22,3 +22,13 @@ export function wheelZoomPercent(current: number, deltaY: number): number {
 	const factor = deltaY < 0 ? 1.1 : 1 / 1.1;
 	return clampZoomPercent(current * factor);
 }
+
+/**
+ * How tall the slide is, in px, once fitted to this viewport, margin included, so a frame can be only that tall. Uses
+ * the zoom as the viewer is given it (a whole percent), because that is the size that is really drawn; 0 when the
+ * slide has no size.
+ */
+export function slideFittedHeight(slide: Size, viewport: Size): number {
+	if (slide.width <= 0 || slide.height <= 0) return 0;
+	return slide.height * (fitZoomPercent(slide, viewport) / 100) + FIT_PADDING * 2;
+}

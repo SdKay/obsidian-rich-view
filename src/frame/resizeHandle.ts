@@ -11,6 +11,7 @@ export class ResizeHandle extends Component {
 		parent: HTMLElement,
 		private readonly target: HTMLElement,
 		private readonly onResizeEnd: (heightPx: number) => void,
+		private readonly onResizing: () => void = () => {},
 	) {
 		super();
 		this.el = parent.createDiv('rich-view-resize-handle');
@@ -38,6 +39,7 @@ export class ResizeHandle extends Component {
 			if (!active) return;
 			const height = Math.max(MIN_HEIGHT, Math.round(startHeight + (e.clientY - startY)));
 			this.target.style.setProperty('height', `${height}px`);
+			this.onResizing();
 		});
 
 		const finish = () => {

@@ -1,9 +1,8 @@
 import { buildTextIndex, PptxViewer, RECOMMENDED_ZIP_LIMITS, type SearchHighlightHandle, type TextIndexEntry } from '@aiden0z/pptx-renderer';
 import type { FileContent } from './diagramFileContent';
 import type { FrameContent } from './frame/types';
-import { ViewerFrame } from './frame/viewerFrame';
 import { RichViewer, type ViewerContext } from './richViewer';
-import { clampZoomPercent, fitZoomPercent, wheelZoomPercent } from './slideFit';
+import { clampZoomPercent, fitZoomPercent, slideFittedHeight, wheelZoomPercent } from './slideFit';
 import { switchFile } from './switchFile';
 import { chooseMarks } from './matchTargets';
 import { findSearchHost, readLiveSearch, SearchSubscription } from './searchHost';
@@ -20,7 +19,6 @@ import { replaceMetafiles } from './pptxMetafiles';
  * zoomed slide outgrows the viewport.
  */
 export class SlideViewer extends RichViewer {
-	private frame: ViewerFrame | null = null;
 	private viewer: PptxViewer | null = null;
 	private stageEl: HTMLElement | null = null;
 	private current = 0;
@@ -62,10 +60,7 @@ export class SlideViewer extends RichViewer {
 		if (this.frame) { this.removeChild(this.frame); this.frame = null; }
 		this.container.empty();
 
-		this.frame = new ViewerFrame(this.container, this.options.height, {
-			onHeightChange: h => { this.onHeightChanged(h); },
-			onBodyResize: () => { void this.refit(); },
-		});
+		this.frame = this.createFrame({ onHeightChange: h => { this.onHeightChanged(h); } });
 		this.addChild(this.frame);
 		this.stageEl = this.frame.body.createDiv('slide-view-stage');
 		this.registerDomEvent(this.stageEl, 'wheel', (e: WheelEvent) => { this.onWheel(e); }, { passive: false });
@@ -91,7 +86,8 @@ export class SlideViewer extends RichViewer {
 				: [];
 			this.current = this.initialSlide();
 			await viewer.goToSlide(this.current);
-			await (this.pinnedZoom > 0 ? viewer.setZoom(this.pinnedZoom) : this.refit());
+			if (this.pinnedZoom > 0) await viewer.setZoom(this.pinnedZoom);
+			else this.fitToFrame();
 			this.publish();
 			this.search.renew();
 			await this.refreshMarks();
@@ -118,6 +114,24 @@ export class SlideViewer extends RichViewer {
 			{ width: stage.clientWidth, height: stage.clientHeight },
 		));
 		this.publish();
+	}
+
+	protected isAutoFitted(): boolean {
+		return this.pinnedZoom === 0;
+	}
+
+	protected fitContent(): void {
+		void this.refit();
+	}
+
+	protected fittedContentHeight(): number {
+		const viewer = this.viewer;
+		const stage = this.stageEl;
+		if (!viewer || !stage) return 0;
+		return slideFittedHeight(
+			{ width: viewer.slideWidth, height: viewer.slideHeight },
+			{ width: stage.clientWidth, height: stage.clientHeight },
+		);
 	}
 
 	private async goTo(index: number): Promise<void> {
@@ -192,7 +206,7 @@ export class SlideViewer extends RichViewer {
 
 	private onHeightChanged(height: number): void {
 		this.options.height = height;
-		if (this.pinnedZoom === 0) void this.refit();
+		this.fitToFrame();
 		this.writeParams?.(this.paramString({ pinned: false }))
 			.catch((err: unknown) => console.error('SlideViewer resize:', err));
 	}

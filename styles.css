@@ -599,6 +599,12 @@
     border-radius: 0;
 }
 
+/* A frame that follows its content leaves the bottom edge free: Obsidian's own status bar floats over the corner there.
+   Not in fullscreen, where the frame fills the screen. The amount is set by ViewerFrame.followContent (BOTTOM_RESERVE). */
+.rich-view-file .rich-view-frame:not(.is-fullscreen) {
+    height: calc(100% - var(--rich-view-bottom-reserve, 0px));
+}
+
 .rich-view-setting-warning {
     margin-top: var(--size-4-1);
     color: var(--text-warning);

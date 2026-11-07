@@ -10,7 +10,6 @@ import type { RichViewSettings } from './settings';
 import { patchCellLink } from './cellLink';
 import { LinkHover } from './linkHover';
 import { PanZoomController, type ViewportHost } from './viewportController';
-import { ViewerFrame } from './frame/viewerFrame';
 import type { FrameContent } from './frame/types';
 import { Magnifier } from './magnifier';
 import { switchFile } from './switchFile';
@@ -35,6 +34,8 @@ export class DrawingViewer extends RichViewer {
 	private visioBytes: Uint8Array | null = null;
 	private currentPage = 0;
 	private currentBbox: BoundingBox = { x: 0, y: 0, width: 400, height: 300 };
+	/** The viewport the drawing was last fitted to: what a drag-time preview is measured against. */
+	private committedFit: { size: { width: number; height: number } } | null = null;
 
 	// Default view state — saved after first render, used by dblclick-reset
 	private defaultZoom = 100;
@@ -42,7 +43,6 @@ export class DrawingViewer extends RichViewer {
 	private defaultDisplayY = 0;
 
 	private renderer: DrawingRenderer | null = null;
-	private frame: ViewerFrame | null = null;
 	private magnifier: Magnifier | null = null;
 	private graphEl: HTMLElement | null = null;
 	private linkHover: LinkHover | null = null;
@@ -143,10 +143,7 @@ export class DrawingViewer extends RichViewer {
 	}
 
 	private buildLayout(): void {
-		this.frame = new ViewerFrame(this.container, this.options.height, {
-			onHeightChange: h => { this.onHeightChanged(h); },
-			onBodyResize: () => { this.refitIfAuto(); },
-		});
+		this.frame = this.createFrame({ onHeightChange: h => { this.onHeightChanged(h); } });
 		this.addChild(this.frame);
 		const body = this.frame.body;
 
@@ -208,14 +205,39 @@ export class DrawingViewer extends RichViewer {
 
 	private onHeightChanged(height: number): void {
 		this.options.height = height;
-		this.refitIfAuto();
+		this.fitToFrame();
 		// Persist the new height to the code block (preserving other params).
 		this.writeParams?.(this.buildParamFromOptions()).catch(err => console.error('DrawingViewer resize:', err));
 	}
 
-	/** After the body's size changes, an auto-fit view (no pinned zoom) re-fits; an explicit zoom is kept. */
-	private refitIfAuto(): void {
-		if (this.options.zoom === 0) this.autoFitNow();
+	protected isAutoFitted(): boolean {
+		return this.options.zoom === 0;
+	}
+
+	protected fitContent(): void {
+		this.autoFitNow();
+		this.committedFit = this.graphEl && this.renderer
+			? { size: this.viewportSize() }
+			: null;
+	}
+
+	/** While the height is dragged, a CSS transform keeps the drawing fitted; a real fit would redraw all of it on every step. */
+	protected previewFit(): void {
+		const fit = this.committedFit;
+		if (!fit || !this.renderer || !this.controller || this.currentBbox.width <= 0) return;
+		const t = this.renderer.previewFit(fit.size, this.viewportSize(), this.currentBbox);
+		this.controller.setPreview(t.scale, t.tx, t.ty);
+	}
+
+	private viewportSize(): { width: number; height: number } {
+		const rect = this.graphEl?.getBoundingClientRect();
+		return { width: rect?.width || 600, height: rect?.height || 380 };
+	}
+
+	protected fittedContentHeight(): number {
+		const rect = this.graphEl?.getBoundingClientRect();
+		if (!this.renderer || !rect) return 0;
+		return this.renderer.fittedHeight(rect.width || 600, rect.height || 380, this.currentBbox);
 	}
 
 	private switchPage(index: number): void {
@@ -293,6 +315,7 @@ export class DrawingViewer extends RichViewer {
 					// No zoom — auto-fit to fill the viewport.
 					this.renderer.autoFit(cw, ch, bbox);
 				}
+				if (this.options.zoom === 0) this.fitToFrame();
 				// Save as reset target.
 				this.defaultZoom = this.renderer.getScale() * 100;
 				const off = this.renderer.getDisplayOffset();

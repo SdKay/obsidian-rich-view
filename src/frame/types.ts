@@ -25,6 +25,8 @@ export interface FrameContent {
 export interface FrameHooks {
 	/** The user finished dragging the height handle. */
 	onHeightChange(heightPx: number): void;
+	/** The user is dragging the height handle and the height just changed; called on every step, so keep it cheap. */
+	onResizing?(): void;
 	/** The body's size changed without a drag (entering/leaving fullscreen). */
 	onBodyResize(): void;
 }

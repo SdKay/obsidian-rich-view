@@ -2,6 +2,7 @@ import { Graph, ModelXmlSerializer, InternalEvent, type ShapeValue, type Cell } 
 import { registerBuiltinShapes } from './builtinShapes';
 import type { BoundingBox, DrawingRenderer, ShapeHit } from './drawingRenderer';
 import { contentGraphBounds, type Rect } from './unionBounds';
+import { canvasFitScale, canvasFittedHeight, canvasPreviewTransform } from './canvasFit';
 
 /** draw.io draws a label at 12px when a cell sets no `fontSize`. */
 const DRAWIO_DEFAULT_FONT_SIZE = 12;
@@ -190,16 +191,20 @@ export class GraphRenderer implements DrawingRenderer {
 		});
 	}
 
-	/** Auto-fit the diagram to fill cw×ch pixels, centred with 20 px padding. */
+	previewFit(from: { width: number; height: number }, to: { width: number; height: number }, loaded: BoundingBox): { scale: number; tx: number; ty: number } {
+		return canvasPreviewTransform(from, to, this.contentBounds(loaded), this.getScale());
+	}
+
+	fittedHeight(cw: number, ch: number, loaded: BoundingBox): number {
+		const bounds = this.contentBounds(loaded);
+		return canvasFittedHeight({ width: cw, height: ch }, bounds);
+	}
+
+	/** Auto-fit the diagram to fill cw×ch pixels, centred with the shared margin (see canvasFit.ts). */
 	autoFit(cw: number, ch: number, loaded: BoundingBox): void {
 		const bbox = this.contentBounds(loaded);
 		if (bbox.width <= 0 || bbox.height <= 0) return;
-		const pad = 20;
-		const scale = Math.min(
-			(cw - pad * 2) / bbox.width,
-			(ch - pad * 2) / bbox.height,
-			2,
-		);
+		const scale = canvasFitScale({ width: cw, height: ch }, bbox);
 		// screen = (graph + tx) * scale  =>  to centre: tx = cw/(2·s) - bbox_cx
 		const tx = cw / (2 * scale) - (bbox.x + bbox.width / 2);
 		const ty = ch / (2 * scale) - (bbox.y + bbox.height / 2);

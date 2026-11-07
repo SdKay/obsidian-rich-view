@@ -128,6 +128,17 @@ export class PanZoomController extends Component {
 		return this.gestured;
 	}
 
+	/**
+	 * Show the drawing under a transform without ever committing it into the renderer, so it costs a style write and
+	 * no redraw. For previews (the viewport is being resized): the next real fit starts with `clearVisual` and replaces it.
+	 */
+	setPreview(scale: number, tx: number, ty: number): void {
+		this.cancelCommit();
+		this.vScale = scale; this.vTx = tx; this.vTy = ty;
+		this.panEl.setCssProps({ '--dw-tx': `${tx}px`, '--dw-ty': `${ty}px`, '--dw-scale': `${scale}` });
+		this.host.onViewChange();
+	}
+
 	/** Reset the visual transform to identity (page switch / reload / reset). */
 	clearVisual(): void {
 		this.cancelCommit();

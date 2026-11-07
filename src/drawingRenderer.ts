@@ -35,6 +35,17 @@ export interface DrawingRenderer {
 	loadPreserveView(content: string): BoundingBox;
 	/** Auto-fit the diagram to fill cw×ch pixels, centred with padding. */
 	autoFit(cw: number, ch: number, bbox: BoundingBox): void;
+	/**
+	 * How tall the diagram is, in px, once `autoFit` has fitted it to cw×ch, margin included; 0 when it has no size.
+	 * Lets a frame be only as tall as what is drawn.
+	 */
+	fittedHeight(cw: number, ch: number, bbox: BoundingBox): number;
+	/**
+	 * The CSS transform, relative to how the diagram is drawn now (fitted to `from`), that puts it where a fresh fit to
+	 * `to` would. For showing a diagram follow a viewport that is being resized without redrawing it on every step.
+	 * Measured the same way as `autoFit`, so letting go and fitting for real does not move anything.
+	 */
+	previewFit(from: { width: number; height: number }, to: { width: number; height: number }, bbox: BoundingBox): { scale: number; tx: number; ty: number };
 	/** Centre the diagram in cw×ch at a fixed zoom level (no scaling to fit). */
 	centerAtZoom(zoomPct: number, cw: number, ch: number, bbox: BoundingBox): void;
 	/**

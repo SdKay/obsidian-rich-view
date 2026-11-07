@@ -2,6 +2,7 @@ import type { BoundingBox, DrawingRenderer, ShapeHit } from './drawingRenderer';
 import { canvasFont, fontStack } from './visioFont';
 import { firstBaselineY, LINE_HEIGHT_EM } from './visioTextLines';
 import { markBox } from './visioMarkBox';
+import { canvasFitScale, canvasFittedHeight, canvasPreviewTransform } from './canvasFit';
 import type { VisioPage, VisioShape } from './visioParser';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -235,10 +236,17 @@ export class VisioRenderer implements DrawingRenderer {
 		return bbox;
 	}
 
+	previewFit(from: { width: number; height: number }, to: { width: number; height: number }, bbox: BoundingBox): { scale: number; tx: number; ty: number } {
+		return canvasPreviewTransform(from, to, bbox, this.scale);
+	}
+
+	fittedHeight(cw: number, ch: number, bbox: BoundingBox): number {
+		return canvasFittedHeight({ width: cw, height: ch }, bbox);
+	}
+
 	autoFit(cw: number, ch: number, bbox: BoundingBox): void {
 		if (bbox.width <= 0 || bbox.height <= 0) return;
-		const pad = 20;
-		const scale = Math.min((cw - pad * 2) / bbox.width, (ch - pad * 2) / bbox.height, 2);
+		const scale = canvasFitScale({ width: cw, height: ch }, bbox);
 		this.scale = scale;
 		this.tx = cw / (2 * scale) - (bbox.x + bbox.width / 2);
 		this.ty = ch / (2 * scale) - (bbox.y + bbox.height / 2);
