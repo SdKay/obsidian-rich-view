@@ -4,6 +4,7 @@ import { firstBaselineY, LINE_HEIGHT_EM } from './visioTextLines';
 import { markBox } from './visioMarkBox';
 import { canvasFitScale, canvasFittedHeight, canvasPreviewTransform } from './canvasFit';
 import type { VisioPage, VisioShape } from './visioParser';
+import type { NativeVisioPreview } from './nativeVisioPreview';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -224,6 +225,19 @@ export class VisioRenderer implements DrawingRenderer {
 		this.pageWidth = page.width;
 		this.pageHeight = page.height;
 		this.buildSvg();
+		return this.computeBounds();
+	}
+
+	loadNative(preview: NativeVisioPreview): BoundingBox {
+		this.shapes = [];
+		this.pageWidth = preview.width;
+		this.pageHeight = preview.height;
+		this.buildSvg();
+		const image = this.container.ownerDocument.createElementNS(SVG_NS, 'image');
+		image.setAttribute('href', preview.url);
+		image.setAttribute('width', String(preview.width));
+		image.setAttribute('height', String(preview.height));
+		this.groupEl?.appendChild(image);
 		return this.computeBounds();
 	}
 

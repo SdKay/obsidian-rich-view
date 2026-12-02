@@ -1,4 +1,4 @@
-import { FileView, type TFile, type WorkspaceLeaf } from 'obsidian';
+import { FileView, Platform, type TFile, type WorkspaceLeaf } from 'obsidian';
 import { parseViewParams } from './viewParams';
 import { DrawingViewer } from './drawingViewer';
 import { SlideViewer } from './slideViewer';
@@ -50,9 +50,14 @@ export class RichFileView extends FileView {
 		this.contentEl.empty();
 		this.contentEl.addClass('rich-view-file');
 
-		const options = parseViewParams(`file=${file.path}`);
+		const extension = file.extension.toLowerCase();
+		const options = {
+			...parseViewParams(''),
+			filename: file.path,
+			nativeVisio: extension === 'vsdx' && Platform.isDesktop && Platform.isWin,
+		};
 		const ctx = { app: this.app, container: this.contentEl, options, sourcePath: file.path, writeParams: null };
-		const viewer = file.extension.toLowerCase() === 'pptx'
+		const viewer = extension === 'pptx'
 			? new SlideViewer(ctx)
 			: new DrawingViewer(ctx, this.settings, this.stencilsDir);
 		this.viewer = viewer;

@@ -153,9 +153,22 @@ file=my-diagram.drawio|page=my_page|height=600|zoom=80|offset=190,34
 | `file` | `file=my-diagram.drawio` | 必填。仓库路径或文件名。 |
 | `page` | `page=my_page` | 按页名指定页（图表）。默认第一页。 |
 | `page-index` | `page-index=2` | 按位置指定页或幻灯片，从 1 数。设了 `page=` 就忽略它。 |
+| `render` | `render=visio` | 在 Windows 上使用 Visio 原生预览。 |
 | `height` | `height=600` | 高度，单位像素。默认 400。 |
 | `zoom` | `zoom=80` | 初始缩放（%）。默认自动适配。 |
 | `offset` | `offset=190,34` | 初始平移位置（图表）。默认居中。 |
+
+### Windows 上的 Visio 原生预览
+
+在笔记中为 `rich-view` 代码块添加 `render=visio` 即可启用原生预览。
+
+```rich-view
+file=diagrams/example.vsdx|page-index=2|render=visio
+```
+
+在 Windows 上，用单独的标签页打开 `.vsdx` 时也会尝试原生预览。原生预览需要安装 Microsoft Visio 桌面版。如果无法使用原生导出或导出失败，Rich View 会切换到内置渲染器。
+
+Rich View 通过 PowerShell 在本机将所选页面导出为 PNG。Visio 以只读方式打开系统临时目录中的文件副本。
 
 ---
 
@@ -163,7 +176,7 @@ file=my-diagram.drawio|page=my_page|height=600|zoom=80|offset=190,34
 
 在文件列表里点 `.drawio`、`.vsdx` 或 `.pptx`，它会在普通标签页里打开，缩放、平移、分页和内嵌时一样。
 
-不想用？在 **设置 → Rich View → File tabs** 里关掉对应格式，比如想让别的插件打开 `.drawio`。改完要重载插件才生效。
+不想用？在 **设置 → Rich View → 文件标签页** 里关掉对应格式，比如想让别的插件打开 `.drawio`。改完要重载插件才生效。
 
 ---
 
@@ -181,6 +194,7 @@ file=my-diagram.drawio|page=my_page|height=600|zoom=80|offset=190,34
 - 标记跟随搜索范围。不在你限定的文件夹或文件类型里的文件不会被标记，哪怕它开在另一个标签页；改了范围，标记会立刻出现或消失。（需要发布了搜索范围的 Rich Search 版本；旧版本下所有打开的文件都会标记。）
 - 图表太小看不清时，会自动放大到字和笔记正文差不多大。
 - PowerPoint 能量出文字位置时标关键词本身，量不出就标整个文本框。draw.io 和 Visio 标整个图形。
+- 从 Rich Search 打开 Visio 搜索结果时，Rich View 使用内置渲染器定位并高亮图形。
 - 没装 Rich Search 也行，文件照常打开，只是没有标记。
 
 ---
@@ -244,13 +258,12 @@ file=my-diagram.drawio|page=my_page|height=600|zoom=80|offset=190,34
 
 | 设置 | 作用 |
 |------|------|
-| **Zoom modifier key** | 滚轮直接缩放，还是 Ctrl+滚轮缩放。 |
-| **Click behavior** | 直接点击还是 Ctrl+点击来跳转图形链接。 |
-| **File tabs** | 按格式设置是否用 Rich View 标签页打开文件。改完重载插件生效。 |
-| **Custom library folder** | 放你自己图形的仓库文件夹。 |
-| **Shape libraries** | 下载官方库，或从仓库自动检测。 |
-
-设置页目前只有英文。
+| **界面语言** | 跟随 Obsidian（默认）、简体中文或 English。此设置仅适用于 Rich View。 |
+| **缩放快捷键** | 滚轮直接缩放，还是 Ctrl+滚轮缩放。 |
+| **点击行为** | 直接点击还是 Ctrl+点击来跳转图形链接。 |
+| **文件标签页** | 按格式设置是否用 Rich View 标签页打开文件。改完重载插件生效。 |
+| **自定义图形库目录** | 放你自己图形的仓库文件夹。 |
+| **图形库** | 下载官方库，或从仓库自动检测。 |
 
 ---
 
@@ -267,7 +280,7 @@ file=my-diagram.drawio|page=my_page|height=600|zoom=80|offset=190,34
 ## 已知限制
 
 - draw.io 的表格和扩展图形集里，有些图形渲染得不完美。
-- Visio：箭头统一画成一种三角形；填充和线型是近似的；椭圆弧会画成直线；不读图形上的超链接；没有轮廓的文本框不会画出来（所以也搜不到）。不支持旧版 `.vsd`。
+- Visio 内置渲染器采用近似方式绘制箭头、填充、线型及椭圆弧。内置预览不支持图形超链接和无轮廓的文本框。不支持旧版 `.vsd`。
 - Visio 里指定的字体，你电脑上装了才会用，没装就用系统字体。
 - PowerPoint：没有动画和切换效果；SmartArt、图表、内嵌字体只能尽力渲染；不支持旧版 `.ppt`。
 - 不支持 `![[file.drawio]]` 这种嵌入写法，请用代码块。

@@ -13,7 +13,7 @@ export function switchFile(
 	writeParams: (newParams: string) => Promise<void>,
 ): void {
 	openDiagramFilePicker(app, file => {
-		writeParams(buildSwitchFileParams(file.path, options.height))
+		writeParams(buildSwitchFileParams(file.path, options.height, options.nativeVisio))
 			.catch((err: unknown) => console.error('switchFile:', err));
 	});
 }

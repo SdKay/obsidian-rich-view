@@ -5,6 +5,8 @@ import { parseDrawioCached, type DrawioPage } from './drawioParser';
 import { parseVisioFile, type VisioPage } from './visioParser';
 import { GraphRenderer } from './graphRenderer';
 import { VisioRenderer } from './visioRenderer';
+import { nativeVisioPreview, type NativeVisioPreview } from './nativeVisioPreview';
+import { t, onUiLanguageChange } from './i18n';
 import type { DrawingRenderer, BoundingBox } from './drawingRenderer';
 import type { RichViewSettings } from './settings';
 import { patchCellLink } from './cellLink';
@@ -33,6 +35,10 @@ export class DrawingViewer extends RichViewer {
 	/** The .vsdx as read, kept so one page can be copied out as a Visio object. */
 	private visioBytes: Uint8Array | null = null;
 	private currentPage = 0;
+	private renderRequest = 0;
+	private visioStatus: 'nativeVisioLoading' | 'nativeVisio' | 'fallbackVisio' | null = null;
+	// The built-in renderer provides the shape geometry used by Rich Search.
+	private useBuiltInVisioForSearch = false;
 	private currentBbox: BoundingBox = { x: 0, y: 0, width: 400, height: 300 };
 	/** The viewport the drawing was last fitted to: what a drag-time preview is measured against. */
 	private committedFit: { size: { width: number; height: number } } | null = null;
@@ -64,6 +70,7 @@ export class DrawingViewer extends RichViewer {
 		private readonly stencilsDir: string,
 	) {
 		super(ctx);
+		this.register(onUiLanguageChange(() => this.updateStatus()));
 	}
 
 	/**
@@ -115,14 +122,14 @@ export class DrawingViewer extends RichViewer {
 			const visio = parseVisioFile(content as ArrayBuffer);
 			this.pages = visio.pages;
 			if (this.pages.length === 0) {
-				this.showError(visio.error ?? 'No pages found.');
+				this.showError(visio.error ?? t('noVisioPages'));
 				return;
 			}
 		} else {
 			const diagram = parseDrawioCached(content as string);
 			this.pages = diagram.pages;
 			if (this.pages.length === 0) {
-				this.showError(diagram.error ?? 'No diagrams found.');
+				this.showError(diagram.error ?? t('noDrawioPages'));
 				return;
 			}
 		}
@@ -254,6 +261,8 @@ export class DrawingViewer extends RichViewer {
 
 		const page = this.pages[this.currentPage];
 		if (!page) return;
+		const request = ++this.renderRequest;
+		this.visioStatus = null;
 
 		// Create renderer + controller once (into panEl); reuse for page switches.
 		if (!this.renderer) {
@@ -275,10 +284,24 @@ export class DrawingViewer extends RichViewer {
 
 		let bbox: BoundingBox;
 		if (this.isVisio) {
-			// Visio has no stencil-library concept (masters are embedded in the
-			// .vsdx itself) and visioParser.ts already fully resolved the page —
-			// no stencil step needed, just hand the page straight over.
-			bbox = this.renderer.load(JSON.stringify(page));
+			const renderer = this.renderer;
+			let preview: NativeVisioPreview | undefined;
+			if (this.options.nativeVisio && !this.useBuiltInVisioForSearch && this.visioBytes && renderer instanceof VisioRenderer) {
+				this.visioStatus = 'nativeVisioLoading';
+				this.updateStatus();
+				try {
+					preview = await nativeVisioPreview(this.visioBytes, (page as VisioPage).id);
+				} catch (error) {
+					if (this.renderRequest === request && !this.unloaded) {
+						console.warn('Rich View native Visio preview unavailable:', error);
+					}
+				}
+				if (this.unloaded || this.renderRequest !== request || renderer !== this.renderer) return;
+				this.visioStatus = preview ? 'nativeVisio' : 'fallbackVisio';
+			}
+			bbox = preview && renderer instanceof VisioRenderer
+				? renderer.loadNative(preview)
+				: renderer.load(JSON.stringify(page));
 		} else {
 			// Register locally-cached libs + inline local SVGs BEFORE the first paint
 			// so everything already downloaded renders correctly in a single pass.
@@ -287,7 +310,7 @@ export class DrawingViewer extends RichViewer {
 			const processedXml = await (this.stencilLibs?.prepareForRender(pageXml) ?? Promise.resolve(pageXml));
 			// The component may have unloaded while the stencil step was awaiting
 			// (e.g. a network stencil check) — bail rather than touch a null renderer.
-			if (this.unloaded || !this.renderer) return;
+			if (this.unloaded || this.renderRequest !== request || !this.renderer) return;
 			bbox = this.renderer.load(processedXml);
 		}
 		this.currentBbox = bbox;
@@ -304,7 +327,7 @@ export class DrawingViewer extends RichViewer {
 			// Either auto-fit (zoom=0) or zoom-only (centre at given zoom).
 			// Defer until the container has real pixel dimensions.
 			window.requestAnimationFrame(() => {
-				if (!this.renderer || !this.graphEl) return;
+				if (this.renderRequest !== request || !this.renderer || !this.graphEl) return;
 				const rect = this.graphEl.getBoundingClientRect();
 				const cw = rect.width || this.graphEl.offsetWidth || 600;
 				const ch = rect.height || this.graphEl.offsetHeight || 380;
@@ -330,6 +353,7 @@ export class DrawingViewer extends RichViewer {
 	/** Build the param string representing the current viewer state. */
 	private buildParamString(height = this.options.height): string {
 		const parts: string[] = [`file=${this.options.filename}`];
+		if (this.options.nativeVisio) parts.push('render=visio');
 		if (height > 0) parts.push(`height=${height}`);
 
 		// Page — use name if available, otherwise page-index (1-based)
@@ -357,6 +381,7 @@ export class DrawingViewer extends RichViewer {
 	private buildParamFromOptions(): string {
 		const o = this.options;
 		const parts: string[] = [`file=${o.filename}`];
+		if (o.nativeVisio) parts.push('render=visio');
 		if (o.pageName) parts.push(`page=${o.pageName}`);
 		else if (o.pageIndex > 0) parts.push(`page-index=${o.pageIndex + 1}`);
 		if (o.height > 0) parts.push(`height=${o.height}`);
@@ -418,20 +443,25 @@ export class DrawingViewer extends RichViewer {
 	override showSearchRequest(request: SearchRequest): void {
 		const pageName = pageOfAnchor(request.anchor);
 		const index = pageName === null ? -1 : this.pages.findIndex(p => p.name === pageName);
+		const switchToBuiltIn = this.options.nativeVisio && !this.useBuiltInVisioForSearch
+			&& (index !== -1 || request.query !== undefined);
+		if (switchToBuiltIn) this.useBuiltInVisioForSearch = true;
 		this.searchMarks?.setClickedQuery(request.query);
 		this.pendingReveal = true;
 		if (index !== -1 && index !== this.currentPage) this.switchPage(index);
+		else if (switchToBuiltIn && this.visioStatus !== 'fallbackVisio') void this.renderCurrentPage();
 		else this.afterPageDrawn();
 	}
 
 	/** Runs once the shown page is laid out: redraw the marks, then reveal a pending hit. */
 	private afterPageDrawn(): void {
-		this.markReady();
 		this.searchMarks?.resubscribe();
 		this.searchMarks?.refresh();
-		if (!this.pendingReveal) return;
-		this.pendingReveal = false;
-		this.revealOpened();
+		if (this.pendingReveal) {
+			this.pendingReveal = false;
+			this.revealOpened();
+		}
+		this.markReady();
 	}
 
 	/**
@@ -511,9 +541,14 @@ export class DrawingViewer extends RichViewer {
 
 	private updateStatus(): void {
 		if (!this.frame || !this.renderer) return;
+		if (this.visioStatus === 'nativeVisioLoading') {
+			this.frame.setStatus(t(this.visioStatus));
+			return;
+		}
 		const pct = Math.round(this.currentScale() * 100);
 		const off = this.currentDisplayOffset();
-		this.frame.setStatus(`${pct}% (${Math.round(off.x)}, ${Math.round(off.y)})`);
+		const prefix = this.visioStatus ? `${t(this.visioStatus)} · ` : '';
+		this.frame.setStatus(`${prefix}${pct}% (${Math.round(off.x)}, ${Math.round(off.y)})`);
 	}
 
 	/** Effective scale including the uncommitted visual zoom. */

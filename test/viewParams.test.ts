@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { buildSwitchFileParams, migrateLegacyParams, parseViewParams } from '../src/viewParams';
 
+describe('native Visio preview', () => {
+	it('opts in only with render=visio', () => {
+		expect(parseViewParams('file=system.vsdx').nativeVisio).toBeUndefined();
+		expect(parseViewParams('file=system.vsdx|render=visio').nativeVisio).toBe(true);
+	});
+
+	it('preserves the mode only when switching to another Visio file', () => {
+		expect(buildSwitchFileParams('other.VSDX', 400, true)).toBe('file=other.VSDX|render=visio|height=400');
+		expect(buildSwitchFileParams('other.drawio', 400, true)).toBe('file=other.drawio|height=400');
+	});
+});
+
 describe('migrateLegacyParams', () => {
 	it('returns null for the current key=value format', () => {
 		expect(migrateLegacyParams('file=diagram.drawio|zoom=80')).toBeNull();

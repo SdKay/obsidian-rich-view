@@ -8,7 +8,7 @@ import { ViewRegistry } from './viewRegistration';
 import { createProvider, SEARCH_EXTENSIONS } from './search/provider';
 import type { RichSearchProvider } from './richSearchApi';
 import { openDiagramFilePicker } from './diagramFilePicker';
-import { t } from './i18n';
+import { normalizeUiLanguage, setUiLanguage, t } from './i18n';
 import { BlockRefUpdater } from './blockRefUpdater';
 import { renderStatusCard } from './statusCard';
 
@@ -30,7 +30,7 @@ function rewriteBlockParams(
 		// sectionInfo.lineStart = opening fence line; lineEnd = closing fence.
 		const sep = content.includes('\r\n') ? '\r\n' : '\n';
 		const lines = content.split(/\r?\n/);
-		const indent = lines[sectionInfo.lineStart]?.match(/^[ \t]*/)?.[0] ?? '';
+		const indent = lines[sectionInfo.lineStart]?.match(/^(?:[ \t]*>[ \t]?)*[ \t]*/)?.[0] ?? '';
 		const before = lines.slice(0, sectionInfo.lineStart + 1);
 		const after  = lines.slice(sectionInfo.lineEnd);
 		return [...before, indent + newParams, ...after].join(sep);
@@ -179,8 +179,10 @@ export default class RichViewPlugin extends Plugin {
 		const saved = ((await this.loadData()) ?? {}) as Partial<RichViewSettings>;
 		// Merge the nested switches one by one: a shallow merge would let a saved partial object wipe the other defaults.
 		Object.assign(this.settings, DEFAULT_SETTINGS, saved, {
+			uiLanguage: normalizeUiLanguage(saved.uiLanguage),
 			openInRichView: { ...DEFAULT_SETTINGS.openInRichView, ...saved.openInRichView },
 		});
+		setUiLanguage(this.settings.uiLanguage);
 	}
 
 	async saveSettings(): Promise<void> {

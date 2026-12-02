@@ -18,6 +18,7 @@ export interface ViewOptions {
 	offsetY: number;
 	offsetSpecified: boolean; // true only when offset= was explicitly written in syntax
 	height: number;       // container height in px; 0 = use CSS default (400px)
+	nativeVisio?: boolean; // opt in to rendering by installed Windows Visio
 }
 
 const DEFAULTS: Omit<ViewOptions, 'filename'> = {
@@ -71,6 +72,9 @@ export function parseViewParams(paramStr: string): ViewOptions {
 				if (!isNaN(n)) opts.height = n;
 				break;
 			}
+			case 'render':
+				if (value.toLowerCase() === 'visio') opts.nativeVisio = true;
+				break;
 			case 'offset': {
 				const m = value.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
 				if (m) {
@@ -147,8 +151,9 @@ export function migrateLegacyParams(paramStr: string): string | null {
  * container `height` — page, zoom and offset are specific to the old file's
  * content and would be meaningless (or out of range) for the new one.
  */
-export function buildSwitchFileParams(path: string, height: number): string {
+export function buildSwitchFileParams(path: string, height: number, nativeVisio = false): string {
 	const parts = [`file=${path}`];
+	if (nativeVisio && path.toLowerCase().endsWith('.vsdx')) parts.push('render=visio');
 	if (height > 0) parts.push(`height=${height}`);
 	return parts.join('|');
 }
