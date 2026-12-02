@@ -1,7 +1,7 @@
 import { App, Component, setTooltip } from 'obsidian';
 import type { DrawingRenderer } from './drawingRenderer';
 import { LinkEditorModal } from './linkEditor';
-import { t } from './i18n';
+import { onUiLanguageChange, t } from './i18n';
 
 interface VisualTransform { scale: number; tx: number; ty: number }
 
@@ -56,6 +56,11 @@ export class LinkHover extends Component {
 			attr: { role: 'button', tabindex: '0', 'aria-label': t('editLink') },
 		});
 		setTooltip(editBtn, t('editLink'));
+		this.register(onUiLanguageChange(() => {
+			const label = t('editLink');
+			editBtn.setAttribute('aria-label', label);
+			setTooltip(editBtn, label);
+		}));
 		this.tooltipTextEl = this.tooltipEl.createSpan({ cls: 'drawing-view-tooltip-text' });
 
 		const openEditor = () => {
@@ -144,9 +149,8 @@ export class LinkHover extends Component {
 		if (!shape) { this.tooltipEl.removeClass('is-visible'); return; }
 		window.clearTimeout(this.hideTooltipTimer);
 		if (shape.link) {
-			const action = this.host.clickFollowsLink() ? 'Click' : 'Ctrl+click';
 			const label = shape.link.length > 60 ? shape.link.slice(0, 57) + '…' : shape.link;
-			this.tooltipTextEl.setText(`${action} to open: ${label}`);
+			this.tooltipTextEl.setText(t(this.host.clickFollowsLink() ? 'linkOpen' : 'linkOpenWithCtrl', { link: label }));
 			this.tooltipTextEl.addClass('is-visible');
 		} else {
 			this.tooltipTextEl.setText('');

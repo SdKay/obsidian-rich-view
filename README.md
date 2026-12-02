@@ -155,9 +155,22 @@ file=my-diagram.drawio|page=my_page|height=600|zoom=80|offset=190,34
 | `file` | `file=my-diagram.drawio` | Required. Vault path or bare name. |
 | `page` | `page=my_page` | Page by exact name (diagrams). Default: first page. |
 | `page-index` | `page-index=2` | Page or slide by position, from 1. Ignored if `page=` is set. |
+| `render` | `render=visio` | Use native rendering for a Windows Visio preview. |
 | `height` | `height=600` | Height in px. Default: 400. |
 | `zoom` | `zoom=80` | Starting zoom in %. Default: auto-fit. |
 | `offset` | `offset=190,34` | Starting pan position (diagrams). Default: centred. |
+
+### Native Visio preview on Windows
+
+Add `render=visio` to a `rich-view` block to enable native rendering in a note.
+
+```rich-view
+file=diagrams/example.vsdx|page-index=2|render=visio
+```
+
+On Windows, `.vsdx` files opened in their own tab also try native rendering. Native previews require the Microsoft Visio desktop app. If native export is unavailable or fails, Rich View displays the drawing with its built-in renderer.
+
+Rich View uses PowerShell to export the selected page locally as a PNG. Visio opens a read-only copy of the drawing from the system temporary directory.
 
 ---
 
@@ -183,6 +196,7 @@ With [Rich Search](https://github.com/SdKay/obsidian-rich-search) installed, tex
 - Marks follow the search scope. A file outside the folders or file types you limited the search to is not marked, even if it is open in another tab, and the marks appear or disappear as soon as you change the scope. (Needs a Rich Search version that publishes its scope; with an older one every open file is marked.)
 - If the diagram is too small to read, it zooms in until the text is about as big as your note text.
 - PowerPoint marks the keyword itself when it can measure the text, otherwise the whole text box. draw.io and Visio mark the whole shape.
+- Opening a Visio result from Rich Search uses the built-in renderer to locate and highlight shapes.
 - No Rich Search? Files open as usual, just without marks.
 
 ---
@@ -246,6 +260,7 @@ Follows Obsidian's theme. Nothing to set up.
 
 | Setting | What it does |
 |---------|-------------|
+| **Interface language** | Follow Obsidian (default), use Simplified Chinese, or use English. Applies to Rich View. |
 | **Zoom modifier key** | Zoom with plain scroll or Ctrl+scroll. |
 | **Click behavior** | Plain click or Ctrl+click follows a shape link. |
 | **File tabs** | Per format: open files in a Rich View tab. Reload the plugin to apply. |
@@ -267,7 +282,7 @@ Needs Obsidian 1.8.7 or newer.
 ## Known limitations
 
 - Some shapes from draw.io's table and extended sets don't render perfectly.
-- Visio: arrowheads are all one generic triangle; fill and line patterns are approximated; elliptical arcs draw as straight lines; shape hyperlinks aren't read; a text box with no outline isn't drawn (so it isn't searchable). No legacy `.vsd`.
+- The built-in Visio renderer approximates arrowheads, fill and line patterns, and elliptical arcs. Shape hyperlinks and text boxes without outlines are unsupported in the built-in preview. Legacy `.vsd` is unsupported.
 - Visio fonts are used only if installed on your computer; otherwise the system font is used.
 - PowerPoint: no animations or transitions; SmartArt, charts and embedded fonts are best-effort; no legacy `.ppt`.
 - `![[file.drawio]]` embeds don't work. Use the code block.

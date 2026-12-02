@@ -1,5 +1,5 @@
 import { Component, setTooltip } from 'obsidian';
-import { t } from '../i18n';
+import { onUiLanguageChange, t } from '../i18n';
 
 const MIN_HEIGHT = 120;
 
@@ -15,11 +15,17 @@ export class ResizeHandle extends Component {
 	) {
 		super();
 		this.el = parent.createDiv('rich-view-resize-handle');
-		this.el.setAttribute('aria-label', t('resizeHandle'));
-		setTooltip(this.el, t('resizeHandle'));
+		this.updateLabel();
+	}
+
+	private updateLabel(): void {
+		const label = t('resizeHandle');
+		this.el.setAttribute('aria-label', label);
+		setTooltip(this.el, label);
 	}
 
 	onload(): void {
+		this.register(onUiLanguageChange(() => this.updateLabel()));
 		let active = false;
 		let startY = 0;
 		let startHeight = 0;

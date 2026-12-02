@@ -118,11 +118,11 @@ export function parseVisioFile(buffer: ArrayBuffer): VisioFile {
 		const pagesPath = byTypeSuffix(documentRels, '/pages') ?? 'visio/pages/pages.xml';
 		const mastersPath = byTypeSuffix(documentRels, '/masters');
 
-		if (!zip[pagesPath]) return { pages: [], error: 'No pages found in .vsdx file.' };
+		if (!zip[pagesPath]) return { pages: [] };
 		const pagesDoc = readXml(zip, pagesPath);
 		const pagesRels = readRels(zip, relsPathFor(pagesPath));
 		const pageEls = Array.from(pagesDoc.getElementsByTagName('Page'));
-		if (pageEls.length === 0) return { pages: [], error: 'No pages found in .vsdx file.' };
+		if (pageEls.length === 0) return { pages: [] };
 
 		const masterCache = new Map<string, MasterInfo | null>();
 

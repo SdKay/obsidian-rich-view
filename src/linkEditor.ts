@@ -1,4 +1,5 @@
 import { App, SuggestModal, TFile } from 'obsidian';
+import { t } from './i18n';
 
 type LinkItem = TFile | string;
 
@@ -10,7 +11,7 @@ export class LinkEditorModal extends SuggestModal<LinkItem> {
 		private readonly onChoose: (link: string) => void,
 	) {
 		super(app);
-		this.setPlaceholder('Search notes or enter a URL…');
+		this.setPlaceholder(t('linkEditorPlaceholder'));
 	}
 
 	onOpen(): void {

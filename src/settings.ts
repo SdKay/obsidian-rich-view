@@ -1,12 +1,14 @@
 import { App, normalizePath, PluginSettingTab, Setting } from 'obsidian';
 import type { SettingDefinitionItem } from 'obsidian';
 import type RichViewPlugin from './main';
+import { normalizeUiLanguage, setUiLanguage, t, type StringKey, type UiLanguage } from './i18n';
 import { OFFICIAL_LIBS, stencilManager } from './stencilManager';
 
 export type ZoomModifier = 'none' | 'ctrl';
 export type PanModifier = 'none' | 'ctrl';
 
 export interface RichViewSettings {
+	uiLanguage: UiLanguage;
 	/** Whether wheel-zoom requires holding Ctrl/Cmd (avoids zooming while scrolling the note). */
 	zoomModifier: ZoomModifier;
 	/** 'none': drag=pan, Ctrl+click=follow link.  'ctrl': Ctrl+drag=pan, click=follow link. */
@@ -18,28 +20,31 @@ export interface RichViewSettings {
 }
 
 export const DEFAULT_SETTINGS: RichViewSettings = {
+	uiLanguage: 'auto',
 	zoomModifier: 'none',
 	panModifier: 'none',
 	customStencilDir: '',
 	openInRichView: { drawio: true, vsdx: true, pptx: true },
 };
 
-const ZOOM_MODIFIER_OPTIONS: Record<ZoomModifier, string> = {
-	none: 'Scroll wheel',
-	ctrl: 'Ctrl + scroll wheel',
-};
+function languageOptions(): Record<UiLanguage, string> {
+	return { auto: t('followObsidian'), zh: '简体中文', en: 'English' };
+}
 
-const PAN_MODIFIER_OPTIONS: Record<PanModifier, string> = {
-	none: 'Drag to pan · Ctrl+click to follow links',
-	ctrl: 'Click to follow links · Ctrl+drag to pan',
-};
+function zoomOptions(): Record<ZoomModifier, string> {
+	return { none: t('scrollWheel'), ctrl: t('ctrlScroll') };
+}
+
+function panOptions(): Record<PanModifier, string> {
+	return { none: t('dragToPan'), ctrl: t('clickToFollow') };
+}
 
 type FileFormat = keyof RichViewSettings['openInRichView'];
 
-const FILE_FORMATS: { ext: FileFormat; label: string; desc: string }[] = [
-	{ ext: 'drawio', label: 'draw.io files (.drawio)', desc: 'Open .drawio files in a Rich View tab. Turn off if another plugin should open them.' },
-	{ ext: 'vsdx', label: 'Visio files (.vsdx)', desc: 'Open .vsdx files in a Rich View tab.' },
-	{ ext: 'pptx', label: 'PowerPoint files (.pptx)', desc: 'Open .pptx files in a Rich View tab.' },
+const FILE_FORMATS: { ext: FileFormat; label: StringKey; desc: StringKey }[] = [
+	{ ext: 'drawio', label: 'drawioFiles', desc: 'drawioFilesDesc' },
+	{ ext: 'vsdx', label: 'visioFiles', desc: 'visioFilesDesc' },
+	{ ext: 'pptx', label: 'powerPointFiles', desc: 'powerPointFilesDesc' },
 ];
 
 function formatOfKey(key: string): FileFormat | null {
@@ -65,53 +70,55 @@ export class RichViewSettingTab extends PluginSettingTab {
 	getSettingDefinitions(): SettingDefinitionItem[] {
 		return [
 			{
-				name: 'Zoom modifier key',
-				desc: 'How the scroll wheel zooms a diagram. Choose "Ctrl + scroll" to avoid zooming while scrolling through the note.',
+				name: t('uiLanguage'),
+				desc: t('uiLanguageDesc'),
+				render: setting => { this.renderLanguageSetting(setting, () => this.update()); },
+			},
+			{
+				name: t('zoomModifier'),
+				desc: t('zoomModifierDesc'),
 				control: {
 					type: 'dropdown',
 					key: 'zoomModifier',
-					options: ZOOM_MODIFIER_OPTIONS,
+					options: zoomOptions(),
 					defaultValue: DEFAULT_SETTINGS.zoomModifier,
 				},
 			},
 			{
-				name: 'Click behavior',
+				name: t('clickBehavior'),
 				desc:
-					'Controls how clicking and dragging interact with links set on shapes. ' +
-					'"Drag to pan" keeps current pan behavior and uses Ctrl+click to follow links. ' +
-					'"Click to follow links" makes a plain click follow the link on a shape, and requires Ctrl+drag to pan.',
+					t('clickBehaviorDesc'),
 				control: {
 					type: 'dropdown',
 					key: 'panModifier',
-					options: PAN_MODIFIER_OPTIONS,
+					options: panOptions(),
 					defaultValue: DEFAULT_SETTINGS.panModifier,
 				},
 			},
 			{
 				type: 'group',
-				heading: 'File tabs',
+				heading: t('fileTabs'),
 				items: [
 					...FILE_FORMATS.map(format => ({
-						name: format.label,
-						desc: format.desc,
+						name: t(format.label),
+						desc: t(format.desc),
 						control: { type: 'toggle' as const, key: `openInRichView.${format.ext}`, defaultValue: true },
 					})),
 					{
-						name: 'Status',
-						desc: 'Changes apply after you turn the plugin off and on again.',
+						name: t('fileTabStatus'),
+						desc: t('reloadForFileTabs'),
 						render: (setting: Setting) => { this.renderRegistrationNotice(setting.descEl); },
 					},
 				],
 			},
 			{
 				type: 'group',
-				heading: 'Shape libraries',
+				heading: t('shapeLibraries'),
 				items: [
 					{
-						name: 'Custom library folder',
+						name: t('customLibraryFolder'),
 						desc:
-							'Vault-relative path to a folder containing your own stencil .xml files. ' +
-							'Leave empty to disable. Example: drawio-stencils',
+							t('customLibraryFolderDesc'),
 						control: {
 							type: 'text',
 							key: 'customStencilDir',
@@ -124,8 +131,8 @@ export class RichViewSettingTab extends PluginSettingTab {
 						// checkbox list), not a name/desc/control row — settingEl is cleared
 						// and rebuilt in renderShapeLibrariesInto. name/desc here only feed
 						// the settings-search index.
-						name: 'Official libraries',
-						desc: 'Third-party draw.io shape libraries, downloaded on demand.',
+						name: t('officialLibraries'),
+						desc: t('officialLibrariesDesc'),
 						render: setting => {
 							setting.settingEl.empty();
 							setting.settingEl.addClass('drawio-libs-setting-block');
@@ -150,18 +157,37 @@ export class RichViewSettingTab extends PluginSettingTab {
 		await this.plugin.saveSettings();
 	}
 
+	private renderLanguageSetting(setting: Setting, refreshTab: () => void): void {
+		setting.setName(t('uiLanguage')).setDesc(t('uiLanguageDesc'));
+		setting.addDropdown(dropdown => {
+			dropdown.addOptions(languageOptions()).setValue(this.plugin.settings.uiLanguage).onChange(async value => {
+				const language = normalizeUiLanguage(value);
+				this.plugin.settings.uiLanguage = language;
+				setUiLanguage(language);
+				// Obsidian can retain the active setting row while rebuilding the
+				// rest of the tab. Update that row before refreshing definitions.
+				setting.setName(t('uiLanguage')).setDesc(t('uiLanguageDesc'));
+				dropdown.selectEl.options[0]!.text = t('followObsidian');
+				await this.plugin.saveSettings();
+				refreshTab();
+			});
+		});
+	}
+
 	/** @deprecated Fallback for Obsidian < 1.13.0 — see getSettingDefinitions(). */
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
 
+		this.renderLanguageSetting(new Setting(containerEl), () => this.display());
+
 		new Setting(containerEl)
-			.setName('Zoom modifier key')
+			.setName(t('zoomModifier'))
 			.setDesc(
-				'How the scroll wheel zooms a diagram. Choose "Ctrl + scroll" to avoid zooming while scrolling through the note.',
+				t('zoomModifierDesc'),
 			)
 			.addDropdown(dd => {
-				for (const [value, label] of Object.entries(ZOOM_MODIFIER_OPTIONS)) dd.addOption(value, label);
+				for (const [value, label] of Object.entries(zoomOptions())) dd.addOption(value, label);
 				dd.setValue(this.plugin.settings.zoomModifier).onChange(async value => {
 					this.plugin.settings.zoomModifier = value as ZoomModifier;
 					await this.plugin.saveSettings();
@@ -169,25 +195,23 @@ export class RichViewSettingTab extends PluginSettingTab {
 			});
 
 		new Setting(containerEl)
-			.setName('Click behavior')
+			.setName(t('clickBehavior'))
 			.setDesc(
-				'Controls how clicking and dragging interact with links set on shapes. ' +
-				'"Drag to pan" keeps current pan behavior and uses Ctrl+click to follow links. ' +
-				'"Click to follow links" makes a plain click follow the link on a shape, and requires Ctrl+drag to pan.',
+				t('clickBehaviorDesc'),
 			)
 			.addDropdown(dd => {
-				for (const [value, label] of Object.entries(PAN_MODIFIER_OPTIONS)) dd.addOption(value, label);
+				for (const [value, label] of Object.entries(panOptions())) dd.addOption(value, label);
 				dd.setValue(this.plugin.settings.panModifier).onChange(async value => {
 					this.plugin.settings.panModifier = value as PanModifier;
 					await this.plugin.saveSettings();
 				});
 			});
 
-		new Setting(containerEl).setName('File tabs').setHeading();
+		new Setting(containerEl).setName(t('fileTabs')).setHeading();
 		for (const format of FILE_FORMATS) {
 			new Setting(containerEl)
-				.setName(format.label)
-				.setDesc(format.desc)
+				.setName(t(format.label))
+				.setDesc(t(format.desc))
 				.addToggle(toggle => toggle
 					.setValue(this.plugin.settings.openInRichView[format.ext])
 					.onChange(async value => {
@@ -195,16 +219,15 @@ export class RichViewSettingTab extends PluginSettingTab {
 						await this.plugin.saveSettings();
 					}));
 		}
-		const status = new Setting(containerEl).setName('Status').setDesc('Changes apply after you turn the plugin off and on again.');
+		const status = new Setting(containerEl).setName(t('fileTabStatus')).setDesc(t('reloadForFileTabs'));
 		this.renderRegistrationNotice(status.descEl);
 
-		new Setting(containerEl).setName('Shape libraries').setHeading();
+		new Setting(containerEl).setName(t('shapeLibraries')).setHeading();
 
 		new Setting(containerEl)
-			.setName('Custom library folder')
+			.setName(t('customLibraryFolder'))
 			.setDesc(
-				'Vault-relative path to a folder containing your own stencil .xml files. ' +
-				'Leave empty to disable. Example: drawio-stencils',
+				t('customLibraryFolderDesc'),
 			)
 			.addText(text =>
 				text
@@ -224,7 +247,7 @@ export class RichViewSettingTab extends PluginSettingTab {
 		const refusals = this.plugin.viewRegistry.refusals();
 		if (refusals.length === 0) return;
 		for (const { ext, reason } of refusals) {
-			el.createDiv({ cls: 'rich-view-setting-warning', text: `.${ext} was not taken: Obsidian refused it (${reason}). Another plugin probably opens these files; turn this format off here to stop trying.` });
+			el.createDiv({ cls: 'rich-view-setting-warning', text: t('fileRegistrationRefused', { extension: ext, reason }) });
 		}
 	}
 
@@ -236,13 +259,13 @@ export class RichViewSettingTab extends PluginSettingTab {
 		const adapter = this.plugin.app.vault.adapter;
 
 		const libsHeader = root.createDiv({ cls: 'drawio-libs-header' });
-		libsHeader.createSpan({ text: 'Official libraries' });
+		libsHeader.createSpan({ text: t('officialLibraries') });
 		const headerControls = libsHeader.createDiv({ cls: 'drawio-libs-controls' });
 
-		const selectAllBtn   = headerControls.createEl('button', { text: 'Select all' });
-		const deselectAllBtn = headerControls.createEl('button', { text: 'Deselect all' });
-		const autoDetectBtn  = headerControls.createEl('button', { text: '⚡ Auto-detect from vault' });
-		const downloadBtn    = headerControls.createEl('button', { text: '⬇ Download selected' });
+		const selectAllBtn   = headerControls.createEl('button', { text: t('selectAll') });
+		const deselectAllBtn = headerControls.createEl('button', { text: t('deselectAll') });
+		const autoDetectBtn  = headerControls.createEl('button', { text: t('autoDetectLibraries') });
+		const downloadBtn    = headerControls.createEl('button', { text: t('downloadSelected') });
 
 		const checkboxMap = new Map<string, HTMLInputElement>();
 
@@ -253,7 +276,7 @@ export class RichViewSettingTab extends PluginSettingTab {
 				const badge = row?.querySelector('.drawio-lib-badge');
 				if (!badge) return;
 				const isLocal = localLibs.includes(file);
-				badge.setText(isLocal ? '✓ Downloaded' : 'Not downloaded');
+				badge.setText(isLocal ? t('libraryDownloaded') : t('libraryNotDownloaded'));
 				badge.toggleClass('is-downloaded', isLocal);
 			});
 		};
@@ -270,7 +293,7 @@ export class RichViewSettingTab extends PluginSettingTab {
 			checkboxMap.set(entry.file, checkbox);
 			row.createSpan({ cls: 'drawio-lib-name', text: entry.name });
 			row.createSpan({ cls: 'drawio-lib-file', text: `(${entry.file}.xml)` });
-			row.createSpan({ cls: 'drawio-lib-badge', text: 'Not downloaded' });
+			row.createSpan({ cls: 'drawio-lib-badge', text: t('libraryNotDownloaded') });
 		}
 
 		void refreshBadges();
@@ -280,13 +303,13 @@ export class RichViewSettingTab extends PluginSettingTab {
 
 		autoDetectBtn.addEventListener('click', () => {
 			void (async () => {
-				autoDetectBtn.setText('Detecting…');
+				autoDetectBtn.setText(t('detectingLibraries'));
 				autoDetectBtn.disabled = true;
 				try {
 					const detected = await stencilManager.detectFromVault(this.plugin.app.vault);
 					checkboxMap.forEach((cb, file) => { if (detected.includes(file)) cb.checked = true; });
 				} finally {
-					autoDetectBtn.setText('⚡ Auto-detect from vault');
+					autoDetectBtn.setText(t('autoDetectLibraries'));
 					autoDetectBtn.disabled = false;
 				}
 			})();
@@ -305,20 +328,20 @@ export class RichViewSettingTab extends PluginSettingTab {
 						console.error(`drawio: failed to download ${file}.xml`, err);
 					}
 					done++;
-					downloadBtn.setText(`Downloading ${done}/${selected.length}…`);
+					downloadBtn.setText(t('libraryDownloadProgress', { done, total: selected.length }));
 				}
-				downloadBtn.setText('⬇ Download selected');
+				downloadBtn.setText(t('downloadSelected'));
 				downloadBtn.disabled = false;
 				await refreshBadges();
 			})();
 		});
 
 		new Setting(root)
-			.setName('Delete all downloaded libraries')
-			.setDesc('Remove all stencil XML files downloaded to the plugin folder.')
+			.setName(t('deleteDownloadedLibraries'))
+			.setDesc(t('deleteDownloadedLibrariesDesc'))
 			.addButton(btn =>
 				btn
-					.setButtonText('Delete all')
+					.setButtonText(t('deleteAll'))
 					.onClick(async () => {
 						const libs = await stencilManager.getLocalLibs(adapter, stencilsDir);
 						for (const lib of libs) {
